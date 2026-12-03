@@ -1,0 +1,6 @@
+# Every module is built with exactly this toolchain, so a build can be
+# repeated byte for byte. Change it in its own pull request.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-wasip2"]
+profile = "minimal"

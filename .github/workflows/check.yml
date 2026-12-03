@@ -1,0 +1,36 @@
+# Pull requests: the module must build, reproducibly, and pass the same
+# checks as a release (signed with a throwaway key: secrets never reach
+# pull requests).
+name: check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  TOOL_REV: b1fb5f3967add56e8c49037063e74331089c87d3
+  TOOL: ${{ github.workspace }}/../tool/bin/openperiph-registry
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install the registry tool
+        run: cargo install --locked --git https://github.com/eduard-lt/openperiph-app --rev "$TOOL_REV" openperiph-registry --features tool --root "$GITHUB_WORKSPACE/../tool"
+
+      - name: Build every module twice (must match)
+        run: '"$TOOL" build modules built --check-reproducible'
+
+      - name: Sign with a throwaway key and check
+        run: |
+          "$TOOL" keygen "$RUNNER_TEMP/key"
+          export MINISIGN_SECRET_KEY="$(cat "$RUNNER_TEMP/key/openperiph-registry.key")"
+          "$TOOL" publish modules built out https://example.invalid/r0
+          "$TOOL" verify out "$(sed -n 2p "$RUNNER_TEMP/key/openperiph-registry.pub")"

@@ -1,0 +1,54 @@
+# Build every module from its pinned source (twice: the two builds must be
+# identical), sign them with the registry key, and publish the signed
+# index as the latest release. The app reads
+#   https://github.com/eduard-lt/openperiph-modules/releases/latest/download/index.json
+name: publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  # The openperiph-registry tool: a commit of openperiph-app.
+  TOOL_REV: b1fb5f3967add56e8c49037063e74331089c87d3
+  TOOL: ${{ github.workspace }}/../tool/bin/openperiph-registry
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install the registry tool
+        run: cargo install --locked --git https://github.com/eduard-lt/openperiph-app --rev "$TOOL_REV" openperiph-registry --features tool --root "$GITHUB_WORKSPACE/../tool"
+
+      - name: Build every module twice (must match)
+        run: '"$TOOL" build modules built --check-reproducible'
+
+      - name: Sign and write the index
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          TAG: r${{ github.run_number }}
+        run: '"$TOOL" publish modules built out "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"'
+
+      - name: Check it the way the app will
+        run: '"$TOOL" verify out "$(sed -n 2p openperiph-registry.pub)"'
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: r${{ github.run_number }}
+        run: |
+          gh release create "$TAG" out/* --latest --title "Registry $TAG" \
+            --notes "Built from $GITHUB_SHA with $(rustc --version). Signed with the key in openperiph-registry.pub."
