@@ -3,5 +3,5 @@ tier = "verified"
 
 [source]
 git = "https://github.com/eduard-lt/openperiph-app"
-rev = "59d1962f2ca92a23e9daedb5e887646ede047603"
+rev = "dcf52b7c66311aed53c7c626e9c68cc1ed2852cc"
 path = "modules/razer"
